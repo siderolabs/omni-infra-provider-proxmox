@@ -5,23 +5,13 @@ project_name = "Omni Infra Provider Proxmox"
 github_repo = "siderolabs/omni-infra-provider-proxmox"
 match_deps = "^github.com/(siderolabs/[a-zA-Z0-9-]+)$"
 
-previous = "v0.2.0"
+previous = "v0.3.0"
 pre_release = false
 
-[notes.installation-media]
-title = "Installation Media Through Omni"
+[notes.vm-start-reliability]
+title = "VM Start Reliability"
 description = """\
-Previously, the provider built the image factory URL itself. This only worked as long as the downloads stayed anonymous.
+When a Proxmox task fails, the provider now reports why it failed, and VM starts that fail are retried.
 
-Omni now resolves the installation media and returns a URL which the Proxmox node can download on its own. This way, an image factory that authenticates its downloads works as well.
-
-The ISO is stored under a name which stays the same when the credentials are rotated, so rotating them does not leave an unused ISO behind on the node.
-"""
-
-[notes.usb-passthrough]
-title = "USB Device Passthrough"
-description = """\
-Machines can now be provisioned with USB devices passed through from the Proxmox node. The devices are declared as Proxmox resource mappings.
-
-Each device is assigned to a fixed USB slot, and can optionally use the USB 3 controller.
+Starting a VM is now given up on after 5 attempts. The VM that was created is then deleted, so failed provisioning no longer leaves VMs behind on the node.
 """

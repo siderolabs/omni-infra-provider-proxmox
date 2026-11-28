@@ -335,8 +335,15 @@ done
 # Confirm the cert merge worked: pve-1 should now have a copy of pve-2's signed cert, otherwise
 # the provider's cross-node API proxy will hit TLS verify failures. pve-2 can show up in the node
 # list before its cert is replicated through pmxcfs, so wait for it instead of checking once.
+#
+# pvecm add can also fail to generate the node certificate when pve-ssl.key is not yet present in
+# the freshly synced pmxcfs ("Could not open file or uri for loading private key"), and it does
+# not report that as an error. pvecm updatecerts generates only the missing key and certificate,
+# signed by the cluster CA pve-2 already got from the join, so run it until the certificate shows up.
 deadline=$(( $(date +%s) + 60 ))
 until docker exec pve-1 test -f /etc/pve/nodes/pve-2/pve-ssl.pem; do
+  docker exec pve-2 pvecm updatecerts || true
+
   if [[ $(date +%s) -gt ${deadline} ]]; then
     echo "pve-2 node certificate did not appear on pve-1 after pvecm add"
     docker exec pve-1 ls -la /etc/pve/nodes/pve-2 || true
