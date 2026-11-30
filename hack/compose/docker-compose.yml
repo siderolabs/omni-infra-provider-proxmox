@@ -1,0 +1,54 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# Builds the provider from the working tree and runs it against an existing Omni,
+# e.g. the one started by `make docker-compose-up` in siderolabs/omni.
+#
+# This file only holds what every setup needs. Local settings live next to it and are gitignored:
+#   - .env:                        OMNI_ENDPOINT and OMNI_SERVICE_ACCOUNT_KEY, plus any secrets the
+#                                  override interpolates (see .env.example). Compose loads it for
+#                                  interpolation since it sits next to this file.
+#   - docker-compose.override.yml: how the provider gets its Proxmox settings, through a config
+#                                  file, PROXMOX_* env vars or both, and any extra flags
+#                                  (see docker-compose.override.example.yml).
+name: omni-infra-provider-proxmox
+
+services:
+  omni-infra-provider-proxmox:
+    container_name: local-omni-infra-provider-proxmox
+    # Host networking so the provider reaches an Omni on the host (e.g. dev.omni.local).
+    network_mode: host
+    restart: on-failure
+    build:
+      context: ../../
+      dockerfile: Dockerfile
+      target: image-omni-infra-provider-proxmox
+      args:
+        - ARTIFACTS=${ARTIFACTS:?error}
+        - SHA=${SHA:?error}
+        - TAG=${TAG:?error}
+        - ABBREV_TAG=${ABBREV_TAG}
+        - USERNAME=${USERNAME:?error}
+        - REGISTRY=${REGISTRY:?error}
+        - TOOLCHAIN=${TOOLCHAIN:?error}
+        - CGO_ENABLED=${CGO_ENABLED:?error}
+        - GO_BUILDFLAGS=${GO_BUILDFLAGS}
+        - GO_GCFLAGS=${GO_GCFLAGS}
+        - GO_LDFLAGS=${GO_LDFLAGS}
+        - GOTOOLCHAIN=${GOTOOLCHAIN}
+        - GOEXPERIMENT=${GOEXPERIMENT}
+        - PROTOBUF_GO_VERSION=${PROTOBUF_GO_VERSION:?error}
+        - GRPC_GO_VERSION=${GRPC_GO_VERSION:?error}
+        - GRPC_GATEWAY_VERSION=${GRPC_GATEWAY_VERSION:?error}
+        - VTPROTOBUF_VERSION=${VTPROTOBUF_VERSION:?error}
+        - GOIMPORTS_VERSION=${GOIMPORTS_VERSION:?error}
+        - GOMOCK_VERSION=${GOMOCK_VERSION:?error}
+        - DEEPCOPY_VERSION=${DEEPCOPY_VERSION:?error}
+        - GOLANGCILINT_VERSION=${GOLANGCILINT_VERSION:?error}
+        - GOFUMPT_VERSION=${GOFUMPT_VERSION:?error}
+        - DIS_VULNCHECK_VERSION=${DIS_VULNCHECK_VERSION:?error}
+        - TESTPKGS=${TESTPKGS:?error}
+    environment:
+      - OMNI_ENDPOINT=${OMNI_ENDPOINT:?error}
+      - OMNI_SERVICE_ACCOUNT_KEY=${OMNI_SERVICE_ACCOUNT_KEY:?error}
