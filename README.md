@@ -26,6 +26,21 @@ proxmox:
 >
 > - Replace the `url` value with the address of your own Proxmox server.
 > - You can use a different user instead of `root` if you grant it the necessary permissions to manage resources in your Proxmox cluster.
+> - Instead of `username` and `password`, you can authenticate with an API token by setting `tokenID` (e.g. `omni@pve!provider`) and `tokenSecret`.
+
+Any setting the config file leaves empty is read from an environment variable, so secrets can stay out of the file.
+A value set in the file takes precedence over the environment.
+When the environment provides everything, `--config-file` can be omitted.
+
+| Config field         | Environment variable           |
+| -------------------- | ------------------------------ |
+| `url`                | `PROXMOX_URL`                  |
+| `username`           | `PROXMOX_USERNAME`             |
+| `password`           | `PROXMOX_PASSWORD`             |
+| `realm`              | `PROXMOX_REALM`                |
+| `tokenID`            | `PROXMOX_TOKEN_ID`             |
+| `tokenSecret`        | `PROXMOX_TOKEN_SECRET`         |
+| `insecureSkipVerify` | `PROXMOX_INSECURE_SKIP_VERIFY` |
 
 ### Using Docker
 

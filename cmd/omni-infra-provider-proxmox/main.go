@@ -23,7 +23,6 @@ import (
 	"github.com/spf13/cobra"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
-	"go.yaml.in/yaml/v4"
 
 	"github.com/siderolabs/omni-infra-provider-proxmox/internal/pkg/config"
 	"github.com/siderolabs/omni-infra-provider-proxmox/internal/pkg/provider"
@@ -57,17 +56,9 @@ var rootCmd = &cobra.Command{
 			return fmt.Errorf("omni-api-endpoint flag is not set")
 		}
 
-		var proxmoxConfig config.Config
-
-		configFile, err := os.Open(cfg.configFile)
+		proxmoxConfig, err := config.Load(cfg.configFile)
 		if err != nil {
-			return fmt.Errorf("failed to read Proxmox config file %q", cfg.configFile)
-		}
-
-		decoder := yaml.NewDecoder(configFile)
-
-		if err = decoder.Decode(&proxmoxConfig); err != nil {
-			return fmt.Errorf("failed to read Proxmox config file %q", cfg.configFile)
+			return err
 		}
 
 		var opts []proxmox.Option
@@ -163,5 +154,6 @@ func init() {
 	rootCmd.Flags().BoolVar(&cfg.insecureSkipVerify, "insecure-skip-verify", false, "ignores untrusted certs on Omni side")
 
 	// Read everything into this config file
-	rootCmd.Flags().StringVar(&cfg.configFile, "config-file", "", "Proxmox provider config")
+	rootCmd.Flags().StringVar(&cfg.configFile, "config-file", "",
+		"Proxmox provider config; settings it leaves empty are read from the PROXMOX_* env vars, so it is optional when those are set.")
 }
