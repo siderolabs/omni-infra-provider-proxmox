@@ -21,4 +21,5 @@ message MachineSpec {
   bool ha_registered = 13;
   int32 start_attempts = 14;
   string failure = 15;
+  string iso_storage = 16;
 }

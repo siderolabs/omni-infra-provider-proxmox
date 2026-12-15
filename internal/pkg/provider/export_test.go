@@ -4,7 +4,12 @@
 
 package provider
 
-import "time"
+import (
+	"context"
+	"time"
+
+	"github.com/luthermonson/go-proxmox"
+)
 
 type NodeStatus = nodeStatus
 
@@ -84,4 +89,12 @@ func SetTaskPollInterval(t interface{ Cleanup(func()) }, d time.Duration) {
 	taskPollInterval = d
 
 	t.Cleanup(func() { taskPollInterval = prev })
+}
+
+func ResolveISOStorage(ctx context.Context, node *proxmox.Node, name string) (*proxmox.Storage, error) {
+	return resolveISOStorage(ctx, node, name)
+}
+
+func FindISOStorage(ctx context.Context, node *proxmox.Node, isoName string) (string, error) {
+	return findISOStorage(ctx, node, isoName)
 }

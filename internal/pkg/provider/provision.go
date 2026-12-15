@@ -188,10 +188,31 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 			if pctx.State.TypedSpec().Value.VolumeUploadTask != "" {
 				err := p.checkTaskStatus(ctx, pctx.State.TypedSpec().Value.VolumeUploadTask)
 				if !isTaskFailed(err) {
-					return err
-				}
+					if err != nil || pctx.State.TypedSpec().Value.IsoStorage != "" {
+						return err
+					}
 
-				logger.Info("retrying download", zap.Error(err))
+					// The download was started by an older provider version which did not save the ISO storage:
+					// pin the storage that got the ISO, or download it again below if none of them has it.
+					var recovered string
+
+					recovered, err = p.recoverISOStorage(ctx, pctx.State.TypedSpec().Value.Node, pctx.State.TypedSpec().Value.VolumeId)
+					if err != nil {
+						return err
+					}
+
+					if recovered != "" {
+						logger.Info("recovered the ISO storage of a download started by an older provider version", zap.String("storage", recovered))
+
+						pctx.State.TypedSpec().Value.IsoStorage = recovered
+
+						return nil
+					}
+
+					logger.Info("the downloaded ISO was not found on any ISO storage, downloading it again", zap.String("volumeID", pctx.State.TypedSpec().Value.VolumeId))
+				} else {
+					logger.Info("retrying download", zap.Error(err))
+				}
 			}
 
 			pctx.State.TypedSpec().Value.TalosVersion = pctx.GetTalosVersion()
@@ -228,17 +249,19 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 				return err
 			}
 
-			var storage *proxmox.Storage
-
-			storage, err = node.StorageISO(ctx)
+			storage, err := resolveISOStorage(ctx, node, pctx.State.TypedSpec().Value.IsoStorage)
 			if err != nil {
-				return fmt.Errorf("failed to get storage: %w", err)
+				return fmt.Errorf("failed to get ISO storage: %w", err)
 			}
+
+			// Proxmox does not list storages in a stable order, so pin the storage picked here:
+			// syncVM and every later run of this step must look for the ISO in the same place.
+			pctx.State.TypedSpec().Value.IsoStorage = storage.Name
 
 			p.pendingISODownloadsMu.Lock()
 			defer p.pendingISODownloadsMu.Unlock()
 
-			isoUploadID := fmt.Sprintf("%s-%s", node.Name, isoName)
+			isoUploadID := fmt.Sprintf("%s-%s-%s", node.Name, storage.Name, isoName)
 
 			_, err = storage.ISO(ctx, isoName)
 			// Already downloaded
@@ -321,9 +344,9 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 				return err
 			}
 
-			isoStorage, err := node.StorageISO(ctx)
+			isoStorage, err := resolveISOStorage(ctx, node, pctx.State.TypedSpec().Value.IsoStorage)
 			if err != nil {
-				return err
+				return fmt.Errorf("failed to get ISO storage: %w", err)
 			}
 
 			iso, err := isoStorage.ISO(ctx, pctx.State.TypedSpec().Value.VolumeId)
@@ -905,6 +928,54 @@ func (p *Provisioner) cleanupPool(ctx context.Context, logger *zap.Logger, poolI
 	}
 
 	logger.Info("deleted empty proxmox pool", zap.String("pool", poolID))
+}
+
+// resolveISOStorage returns the named storage of the node, or picks the first ISO capable one if no name is given.
+func resolveISOStorage(ctx context.Context, node *proxmox.Node, name string) (*proxmox.Storage, error) {
+	if name == "" {
+		return node.StorageISO(ctx)
+	}
+
+	storage := node.StorageRef(name)
+
+	if err := storage.Ping(ctx); err != nil {
+		return nil, err
+	}
+
+	return storage, nil
+}
+
+func (p *Provisioner) recoverISOStorage(ctx context.Context, nodeName, isoName string) (string, error) {
+	if isoName == "" {
+		return "", nil
+	}
+
+	node, err := p.proxmoxClient.Node(ctx, nodeName)
+	if err != nil {
+		return "", err
+	}
+
+	return findISOStorage(ctx, node, isoName)
+}
+
+// findISOStorage returns the name of the enabled ISO storage of the node which holds the ISO, or an empty string if none does.
+func findISOStorage(ctx context.Context, node *proxmox.Node, isoName string) (string, error) {
+	storages, err := node.Storages(ctx)
+	if err != nil {
+		return "", err
+	}
+
+	for _, storage := range storages {
+		if storage.Enabled == 0 || !strings.Contains(storage.Content, "iso") {
+			continue
+		}
+
+		if _, err = storage.ISO(ctx, isoName); err == nil {
+			return storage.Name, nil
+		}
+	}
+
+	return "", nil
 }
 
 func (p *Provisioner) pickStorage(ctx context.Context, node *proxmox.Node, selector string) (string, error) {
