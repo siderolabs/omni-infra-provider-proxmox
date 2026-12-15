@@ -82,6 +82,32 @@ Start the provider:
 docker compose up -d
 ```
 
+#### Passing the key from a file
+
+To keep the key out of the container's command line and environment, read it from a file with
+`--omni-service-account-key-file` (or `OMNI_SERVICE_ACCOUNT_KEY_FILE`) instead, e.g. from a Docker secret.
+Surrounding whitespace, such as a trailing newline, is ignored.
+It cannot be combined with `--omni-service-account-key`.
+
+```yaml
+services:
+  omni-infra-provider-proxmox:
+    image: ghcr.io/siderolabs/omni-infra-provider-proxmox
+    volumes:
+      - ./config.yaml:/config.yaml
+    secrets:
+      - omni-infra-provider-key
+    command: >
+      --config-file /config.yaml
+      --omni-api-endpoint https://<account-name>.omni.siderolabs.io/
+      --omni-service-account-key-file /run/secrets/omni-infra-provider-key
+    restart: unless-stopped
+
+secrets:
+  omni-infra-provider-key:
+    file: ./omni-infra-provider-key
+```
+
 ## Creating a Machine Class for Auto Provision
 
 To enable automatic provisioning of Talos nodes, you need to define a machine class of type `auto-provision` in Omni.

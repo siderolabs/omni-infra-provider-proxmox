@@ -10,10 +10,12 @@ import (
 	"crypto/tls"
 	_ "embed"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -54,6 +56,11 @@ var rootCmd = &cobra.Command{
 
 		if cfg.omniAPIEndpoint == "" {
 			return fmt.Errorf("omni-api-endpoint flag is not set")
+		}
+
+		serviceAccountKey, err := resolveServiceAccountKey(cfg.serviceAccountKey, cfg.serviceAccountKeyFile)
+		if err != nil {
+			return err
 		}
 
 		proxmoxConfig, err := config.Load(cfg.configFile)
@@ -112,8 +119,8 @@ var rootCmd = &cobra.Command{
 			client.WithInsecureSkipTLSVerify(cfg.insecureSkipVerify),
 		}
 
-		if cfg.serviceAccountKey != "" {
-			clientOptions = append(clientOptions, client.WithServiceAccount(cfg.serviceAccountKey))
+		if serviceAccountKey != "" {
+			clientOptions = append(clientOptions, client.WithServiceAccount(serviceAccountKey))
 		}
 
 		return ip.Run(cmd.Context(), logger, infra.WithOmniEndpoint(cfg.omniAPIEndpoint), infra.WithClientOptions(
@@ -122,13 +129,33 @@ var rootCmd = &cobra.Command{
 	},
 }
 
+// resolveServiceAccountKey returns the Omni service account key, reading it from a file
+// if the file variant was used. The two sources are mutually exclusive.
+func resolveServiceAccountKey(key, keyFile string) (string, error) {
+	if keyFile == "" {
+		return key, nil
+	}
+
+	if key != "" {
+		return "", errors.New("omni-service-account-key and omni-service-account-key-file are mutually exclusive")
+	}
+
+	data, err := os.ReadFile(keyFile)
+	if err != nil {
+		return "", fmt.Errorf("failed to read Omni service account key file %q: %w", keyFile, err)
+	}
+
+	return strings.TrimSpace(string(data)), nil
+}
+
 var cfg struct {
-	omniAPIEndpoint     string
-	serviceAccountKey   string
-	providerName        string
-	providerDescription string
-	configFile          string
-	insecureSkipVerify  bool
+	omniAPIEndpoint       string
+	serviceAccountKey     string
+	serviceAccountKeyFile string
+	providerName          string
+	providerDescription   string
+	configFile            string
+	insecureSkipVerify    bool
 }
 
 func main() {
@@ -149,6 +176,8 @@ func init() {
 		"the endpoint of the Omni API, if not set, defaults to OMNI_ENDPOINT env var.")
 	rootCmd.Flags().StringVar(&meta.ProviderID, "id", meta.ProviderID, "the id of the infra provider, it is used to match the resources with the infra provider label.")
 	rootCmd.Flags().StringVar(&cfg.serviceAccountKey, "omni-service-account-key", os.Getenv("OMNI_SERVICE_ACCOUNT_KEY"), "Omni service account key, if not set, defaults to OMNI_SERVICE_ACCOUNT_KEY.")
+	rootCmd.Flags().StringVar(&cfg.serviceAccountKeyFile, "omni-service-account-key-file", os.Getenv("OMNI_SERVICE_ACCOUNT_KEY_FILE"),
+		"path to a file holding the Omni service account key, if not set, defaults to OMNI_SERVICE_ACCOUNT_KEY_FILE. Mutually exclusive with --omni-service-account-key.")
 	rootCmd.Flags().StringVar(&cfg.providerName, "provider-name", "Proxmox", "provider name as it appears in Omni")
 	rootCmd.Flags().StringVar(&cfg.providerDescription, "provider-description", "Proxmox infrastructure provider", "Provider description as it appears in Omni")
 	rootCmd.Flags().BoolVar(&cfg.insecureSkipVerify, "insecure-skip-verify", false, "ignores untrusted certs on Omni side")
