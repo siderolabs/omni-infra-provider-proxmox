@@ -43,8 +43,8 @@ func BuildUSBDeviceOptions(devices []USBDevice) map[string]any {
 	return result
 }
 
-func PoolCreateDecision(exists bool, poolID, machineRequestSet string) (bool, error) {
-	return poolCreateDecision(exists, poolID, machineRequestSet)
+func ResolvePool(poolExists func(string) bool, userPool, machineRequestSet string) (string, bool, error) {
+	return resolvePool(poolExists, userPool, machineRequestSet)
 }
 
 type Scheduler = scheduler

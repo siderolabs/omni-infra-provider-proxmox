@@ -126,7 +126,7 @@
     },
     "pool": {
       "type": "string",
-      "description": "Proxmox resource pool"
+      "description": "Existing Proxmox resource pool. When empty, the provider uses a pool per machine request set: omni-<set id>, created when missing, or the legacy <set id> pool when it already exists"
     },
     "tags": {
       "type": "array",

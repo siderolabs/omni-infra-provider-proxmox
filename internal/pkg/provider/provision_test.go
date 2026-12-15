@@ -5,6 +5,7 @@
 package provider_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -115,39 +116,71 @@ func TestShouldCountSetVMs(t *testing.T) {
 	}
 }
 
-func TestPoolCreateDecision(t *testing.T) {
+func TestResolvePool(t *testing.T) {
+	const digitSet = "1-38-upgrade-test-control-planes"
+
 	tests := []struct {
 		name              string
-		poolID            string
+		userPool          string
 		machineRequestSet string
-		exists            bool
+		expectedPool      string
+		existing          []string
 		expectedCreate    bool
 		expectedErr       bool
 	}{
 		{
-			name:              "Pool exists: no-op",
-			poolID:            "my-pool",
+			name:              "user pool exists: use it",
+			userPool:          "my-pool",
 			machineRequestSet: talosWorkers,
-			exists:            true,
-			expectedCreate:    false,
+			existing:          []string{"my-pool"},
+			expectedPool:      "my-pool",
 		},
 		{
-			name:              "Pool absent, matches machine request set: create",
-			poolID:            talosWorkers,
+			name:              "user pool absent: refuse",
+			userPool:          "gpu-pool",
 			machineRequestSet: talosWorkers,
+			expectedErr:       true,
+		},
+		{
+			name: "no user pool, no machine request set: no pool",
+		},
+		{
+			name:              "legacy pool exists: reuse it",
+			machineRequestSet: talosWorkers,
+			existing:          []string{talosWorkers},
+			expectedPool:      talosWorkers,
+		},
+		{
+			name:              "legacy and prefixed pools exist: prefer legacy",
+			machineRequestSet: talosWorkers,
+			existing:          []string{"omni-" + talosWorkers, talosWorkers},
+			expectedPool:      talosWorkers,
+		},
+		{
+			name:              "no pool yet: create prefixed",
+			machineRequestSet: talosWorkers,
+			expectedPool:      "omni-" + talosWorkers,
 			expectedCreate:    true,
 		},
 		{
-			name:              "Pool absent, user-specified: refuse",
-			poolID:            "gpu-pool",
+			name:              "prefixed pool exists: reuse it",
 			machineRequestSet: talosWorkers,
-			expectedErr:       true,
+			existing:          []string{"omni-" + talosWorkers},
+			expectedPool:      "omni-" + talosWorkers,
+		},
+		{
+			name:              "set starting with a digit: create prefixed",
+			machineRequestSet: digitSet,
+			expectedPool:      "omni-" + digitSet,
+			expectedCreate:    true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			create, err := provider.PoolCreateDecision(tt.exists, tt.poolID, tt.machineRequestSet)
+			poolExists := func(id string) bool { return slices.Contains(tt.existing, id) }
+
+			pool, create, err := provider.ResolvePool(poolExists, tt.userPool, tt.machineRequestSet)
 
 			if tt.expectedErr {
 				require.Error(t, err)
@@ -157,6 +190,7 @@ func TestPoolCreateDecision(t *testing.T) {
 			}
 
 			require.NoError(t, err)
+			require.Equal(t, tt.expectedPool, pool)
 			require.Equal(t, tt.expectedCreate, create)
 		})
 	}

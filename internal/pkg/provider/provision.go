@@ -34,6 +34,7 @@ import (
 const (
 	machineRequestTagPrefix = "machine-request."
 	poolComment             = "managed by omni-infra-provider-proxmox"
+	defaultPoolPrefix       = "omni-"
 
 	// taskLogTailLines is how many of the last task log lines a task failure error carries.
 	taskLogTailLines = 10
@@ -446,11 +447,13 @@ func (p *Provisioner) ProvisionSteps() []provision.Step[*resources.Machine] {
 				})
 			}
 
-			if value := cmp.Or(data.Pool, machineRequestSet); value != "" {
+			if data.Pool != "" || machineRequestSet != "" {
 				p.poolMu.Lock()
 				defer p.poolMu.Unlock()
 
-				if err = p.ensurePool(ctx, logger, value, machineRequestSet); err != nil {
+				var value string
+
+				if value, err = p.ensurePool(ctx, logger, data.Pool, machineRequestSet); err != nil {
 					return err
 				}
 
@@ -793,16 +796,32 @@ func buildFirmwareOptions(data Data, selectedStorage string) []proxmox.VirtualMa
 	return options
 }
 
-func poolCreateDecision(exists bool, poolID, machineRequestSet string) (bool, error) {
-	if exists {
-		return false, nil
+// resolvePool picks the pool for a new VM and says whether the provider has to create it.
+//
+// A user-specified pool must already exist. Otherwise the default pool is derived from the machine request set:
+// the legacy pool named exactly as the set is reused when it already exists, so the machines of the sets created
+// by older provider versions stay together, and new pools get the defaultPoolPrefix,
+// because Proxmox requires pool IDs to start with a letter and machine request set IDs may start with a digit.
+func resolvePool(poolExists func(string) bool, userPool, machineRequestSet string) (poolID string, create bool, err error) {
+	if userPool != "" {
+		if !poolExists(userPool) {
+			return "", false, fmt.Errorf("proxmox pool %q does not exist; create it in Proxmox or leave \"pool\" empty to use the default pool", userPool)
+		}
+
+		return userPool, false, nil
 	}
 
-	if poolID == machineRequestSet {
-		return true, nil
+	if machineRequestSet == "" {
+		return "", false, nil
 	}
 
-	return false, fmt.Errorf("proxmox pool %q does not exist; create it in Proxmox or leave \"pool\" empty to use the machine request set id", poolID)
+	if poolExists(machineRequestSet) {
+		return machineRequestSet, false, nil
+	}
+
+	poolID = defaultPoolPrefix + machineRequestSet
+
+	return poolID, !poolExists(poolID), nil
 }
 
 // List + search instead of Pool(id): go-proxmox flattens missing-pool 404 into a generic 500.
@@ -821,24 +840,33 @@ func (p *Provisioner) findPoolInList(ctx context.Context, poolID string) (commen
 	return "", false, nil
 }
 
-func (p *Provisioner) ensurePool(ctx context.Context, logger *zap.Logger, poolID, machineRequestSet string) error {
-	_, exists, err := p.findPoolInList(ctx, poolID)
+// ensurePool resolves the pool for a new VM, creates it when needed and returns its ID.
+func (p *Provisioner) ensurePool(ctx context.Context, logger *zap.Logger, userPool, machineRequestSet string) (string, error) {
+	pools, err := p.proxmoxClient.Pools(ctx)
 	if err != nil {
-		return err
+		return "", fmt.Errorf("failed to list proxmox pools: %w", err)
 	}
 
-	create, err := poolCreateDecision(exists, poolID, machineRequestSet)
+	poolExists := func(id string) bool {
+		return slices.ContainsFunc(pools, func(pool *proxmox.Pool) bool { return pool.PoolID == id })
+	}
+
+	poolID, create, err := resolvePool(poolExists, userPool, machineRequestSet)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	if !create {
-		return nil
+		return poolID, nil
 	}
 
 	logger.Info("creating proxmox pool", zap.String("pool", poolID))
 
-	return p.proxmoxClient.NewPool(ctx, poolID, poolComment)
+	if err = p.proxmoxClient.NewPool(ctx, poolID, poolComment); err != nil {
+		return "", err
+	}
+
+	return poolID, nil
 }
 
 // Errors are swallowed on purpose: pool cleanup must not fail deprovision.
