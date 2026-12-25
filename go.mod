@@ -3,13 +3,13 @@ module github.com/siderolabs/omni-infra-provider-proxmox
 go 1.27.5
 
 require (
-	cel.dev/cel-go v0.33.4
+	cel.dev/cel-go v0.33.5
 	github.com/cosi-project/runtime v1.17.1
 	github.com/google/uuid v1.6.0
 	github.com/luthermonson/go-proxmox v0.12.0
-	github.com/planetscale/vtprotobuf v0.6.1-0.20260702190614-8ae5a48058df
-	github.com/siderolabs/omni/client v1.15.0
-	github.com/siderolabs/talos/pkg/machinery v1.15.0-rc.0
+	github.com/planetscale/vtprotobuf v0.6.1-0.20261215233036-fc08dde83975
+	github.com/siderolabs/omni/client v1.15.2
+	github.com/siderolabs/talos/pkg/machinery v1.15.0
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	go.uber.org/zap v1.28.0
